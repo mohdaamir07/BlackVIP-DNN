@@ -61,7 +61,7 @@ def synthetic(args, split):
     np.random.seed(args.seed)
     seed = args.seed
     r_size = args.r_size
-    f_size = args.f_resize
+    f_size = args.f_size
 
     for i in range(10):
         data_dir = f"{args.data_root}/locmnist_source/MNIST/{split}/{i}"

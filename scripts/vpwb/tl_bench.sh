@@ -1,6 +1,6 @@
 #!/bin/bash
 cd ../..
-DATA=/YOURPATH
+DATA=~/DATA
 TRAINER=VPWB
 
 CFG=vit_b16

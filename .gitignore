@@ -131,3 +131,9 @@ dmypy.json
 # Custom
 output/
 debug.sh
+.vscode/
+
+# OS and editor files
+.DS_Store
+*.swp
+*.swo

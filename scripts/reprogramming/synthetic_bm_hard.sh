@@ -1,6 +1,6 @@
 #!/bin/bash
 cd ../..
-DATA=/YOURPATH
+DATA=~/DATA
 TRAINER=BAR
 DATASET='colour_biased_mnist'
 

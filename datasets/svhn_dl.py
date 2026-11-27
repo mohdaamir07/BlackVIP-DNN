@@ -41,4 +41,4 @@ def download_and_prepare(name, root):
     extract_and_save_image(test, test_dir, categories)
 
 if __name__ == "__main__":
-    download_and_prepare("svhn", 'YOURPATH')
+    download_and_prepare("svhn", '~/DATA')

@@ -1,6 +1,6 @@
 #!/bin/bash
 cd ../..
-DATA=/YOURPATH
+DATA=~/DATA
 TRAINER=BLACKVIP
 SHOTS=16
 CFG=$1

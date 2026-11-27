@@ -3,7 +3,7 @@
 cd ../..
 
 # custom config
-DATA=/YOURPATH
+DATA=~/DATA
 TRAINER=FTCLIP
 
 CFG=vit_b16

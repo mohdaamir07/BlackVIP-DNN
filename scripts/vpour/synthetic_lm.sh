@@ -1,6 +1,6 @@
 #!/bin/bash
 cd ../..
-DATA=/YOURPATH
+DATA=~/DATA
 TRAINER=VPOUR
 SHOTS=16
 CFG=vit_b16_noaug

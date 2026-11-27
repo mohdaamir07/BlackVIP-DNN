@@ -1,20 +1,20 @@
 #!/bin/bash
 cd ../..
 
-DATA=/YOURPATH
+DATA=~/DATA
 TRAINER=ZeroshotCLIP
 
 SEED=1
 SHOTS=16
 # for CFG in rn50 rn101 vit_b32 vit_b16
-for DATASET in eurosat svhn oxford_pets clevr
+for DATASET in eurosat
 do
 for CFG in vit_b16
 do
 
 DIR=output/${DATASET}/ZS/shots_${SHOTS}/${TRAINER}/${CFG}/seed${SEED}
 
-CUDA_VISIBLE_DEVICES=2 python train.py \
+CUDA_VISIBLE_DEVICES=0 python train.py \
 --root ${DATA} \
 --seed ${SEED} \
 --trainer ${TRAINER} \

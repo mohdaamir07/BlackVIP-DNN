@@ -1,6 +1,6 @@
 #!/bin/bash
 cd ../..
-DATA=/YOURPATH
+DATA=~/DATA
 TRAINER=BLACKVIP
 SHOTS=16
 CFG=vit_b16
@@ -20,13 +20,13 @@ p_eps=$6
 
 opt_type='spsa-gc'
 
-for SEED in 1 2 3
+for SEED in 1
 do
     DIR=output/${DATASET}/${TRAINER}/${ptb}_${CFG}/shot${SHOTS}_ep${ep}/${opt_type}_b1${b1}/a${alpha}_g${gamma}_sa${spsa_a}_sc${spsa_c}_eps${p_eps}/seed${SEED}
     # if [ -d "$DIR" ]; then
     #     echo "Oops! The results exist at ${DIR} (so skip this job)"
     # else
-    CUDA_VISIBLE_DEVICES=4 python train.py \
+    CUDA_VISIBLE_DEVICES=0 python train.py \
     --root ${DATA} \
     --seed ${SEED} \
     --trainer ${TRAINER} \

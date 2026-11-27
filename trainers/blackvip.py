@@ -1,5 +1,4 @@
 import os.path as osp
-from this import d
 import time
 import datetime
 from tqdm import tqdm
@@ -18,6 +17,9 @@ from my_dassl.optim import build_optimizer, build_lr_scheduler
 from clip import clip
 from clip.simple_tokenizer import SimpleTokenizer as _Tokenizer
 
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
 from trainers import visual_prompters
 from trainers.utils import clip_clipping, load_clip_to_cpu
 import numpy as np
@@ -100,6 +102,7 @@ class BLACKVIP(TrainerX):
 
         self.step = 0
         self.m1 = 0
+        self.epoch_losses = []
         self.loss_fn = F.cross_entropy
         
         # Note that multi-gpu training could be slow because CLIP's size is
@@ -112,7 +115,7 @@ class BLACKVIP(TrainerX):
     def forward_backward(self, batch):
         with torch.no_grad():
             image, label = self.parse_batch_train(batch)
-            with autocast(): #! for fast training
+            with torch.amp.autocast('cuda', dtype=torch.bfloat16): #! for fast training
                 #* SPSA scheduling
                 ak = self.a/((self.step + self.o)**self.alpha)
                 ck = self.c/(self.step**self.gamma)
@@ -176,6 +179,15 @@ class BLACKVIP(TrainerX):
         """Generic training loops."""
         self.before_train()
         set_random_seed(self.cfg.SEED) #! required to reproduce SPSA result
+
+        # 1. Measure "Before" accuracy (Frozen CLIP Zero-Shot with p_eps=0)
+        print("\n--- Evaluating Frozen CLIP (Before BlackVIP) ---")
+        orig_eps = self.model.p_eps
+        self.model.p_eps = 0.0
+        self.zs_acc = self.test()
+        self.model.p_eps = orig_eps
+        # self.zs_acc = 18.0 #! hard-coded for faster training in svhn only
+
         for self.epoch in range(self.start_epoch, self.max_epoch):
             self.before_epoch()
             self.run_epoch()
@@ -183,13 +195,73 @@ class BLACKVIP(TrainerX):
         self.after_train()
 
     def after_train(self):
-        print("Finish training")
-        # all_last_acc = self.test()
+        print("\n--- Finish training: Evaluating BlackVIP (After) ---")
+        final_acc = self.test()
+        print(f"Performance Change | Zero-Shot: {self.zs_acc:.2f}% -> BlackVIP: {final_acc:.2f}% ({final_acc - self.zs_acc:+.2f}%)")
+    
+        # 2. Save Training Loss Curve
+        plt.figure(figsize=(6, 4))
+        plt.plot(range(1, len(self.epoch_losses) + 1), self.epoch_losses, color="crimson", linewidth=2)
+        plt.title("BlackVIP (SPSA-GC) Training Loss")
+        plt.xlabel("Epoch")
+        plt.ylabel("Cross-Entropy Loss")
+        plt.grid(True, alpha=0.3)
+        plt.tight_layout()
+        loss_path = osp.join(self.output_dir, "loss_curve.png")
+        plt.savefig(loss_path, dpi=200)
+        plt.close()
+        print(f"Saved training loss plot to: {loss_path}")
+    
+        # 3. Save Generated Visual Prompts (Original | Prompt | Prompted Image)
+        self.save_prompt_visualizations()
+    
         # Show elapsed time
         elapsed = round(time.time() - self.time_start)
         elapsed = str(datetime.timedelta(seconds=elapsed))
         print(f"Elapsed: {elapsed}")
         self.close_writer()
+    
+    @torch.no_grad()
+    def save_prompt_visualizations(self, num_samples=4):
+        self.set_model_mode("eval")
+        os.makedirs(self.output_dir, exist_ok=True)
+    
+        batch = next(iter(self.test_loader))
+        images = batch["img"][:num_samples].to(self.device)
+        n = images.size(0)
+    
+        prompts, _ = self.model.coordinator(images.type(self.model.dtype))
+        prompted_images = clip_clipping(images + self.model.p_eps * prompts)
+    
+        mean = torch.tensor(
+            self.cfg.INPUT.PIXEL_MEAN, device=self.device, dtype=torch.float32
+        ).view(1, 3, 1, 1)
+        std = torch.tensor(
+            self.cfg.INPUT.PIXEL_STD, device=self.device, dtype=torch.float32
+        ).view(1, 3, 1, 1)
+    
+        orig_vis = (images.float() * std + mean).clamp(0, 1).cpu()
+        prompted_vis = (prompted_images.float() * std + mean).clamp(0, 1).cpu()
+    
+        fig, axes = plt.subplots(n, 3, figsize=(8, 2.5 * n))
+        titles = ["Original Image (x)", "Generated Prompt h(x)", "Prompted Image"]
+    
+        for i in range(n):
+            p = prompts[i].float().cpu()
+            p_vis = (p - p.min()) / (p.max() - p.min() + 1e-8)
+    
+            for col, tensor_img in enumerate([orig_vis[i], p_vis, prompted_vis[i]]):
+                ax = axes[i, col] if n > 1 else axes[col]
+                ax.imshow(tensor_img.permute(1, 2, 0).numpy())
+                ax.axis("off")
+                if i == 0:
+                    ax.set_title(titles[col], fontsize=10, fontweight="bold")
+    
+        plt.tight_layout()
+        save_path = osp.join(self.output_dir, "generated_prompts.png")
+        plt.savefig(save_path, dpi=200)
+        plt.close(fig)
+        print(f"Saved prompt visualizations to: {save_path}")
 
     def parse_batch_train(self, batch):
         input = batch["img"]
@@ -242,6 +314,7 @@ class BLACKVIP(TrainerX):
                 self.write_scalar("train/" + name, meter.avg, n_iter)
             self.write_scalar("train/lr", self.get_current_lr(), n_iter)
             end = time.time()
+        self.epoch_losses.append(losses.meters['loss'].avg)
 
 
     def after_epoch(self):

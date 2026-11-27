@@ -1,4 +1,4 @@
-DATA=YOURPATH
+DATA=~/DATA
 OUTPUT='./clip_feat/'
 #SEED=1
 
